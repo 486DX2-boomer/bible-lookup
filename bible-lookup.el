@@ -425,6 +425,19 @@ chapter or book; signal an error if it starts past the end."
     map)
   "Keymap for `bible-lookup-mode'.")
 
+(easy-menu-define bible-lookup-mode-menu bible-lookup-mode-map
+  "Menu for `bible-lookup-mode'."
+  '("Bible"
+    ["Look Up Reference..." bible-lookup]
+    ["Next Chapter" bible-lookup-next-chapter]
+    ["Previous Chapter" bible-lookup-previous-chapter]
+    "---"
+    ["Copy Verse" bible-lookup-copy-verse
+     :active (get-text-property (point) 'bible-lookup-reference)]
+    ["Search..." bible-lookup-search]
+    "---"
+    ["Quit" quit-window]))
+
 (define-derived-mode bible-lookup-mode special-mode "Bible"
   "Major mode for reading the local Bible text.
 \\{bible-lookup-mode-map}"
@@ -559,6 +572,21 @@ DELTA is 1 or -1.  Crosses into the next or previous book."
     (define-key map "w" #'bible-lookup-copy-verse)
     map)
   "Keymap for `bible-lookup-search-mode'.")
+
+(easy-menu-define bible-lookup-search-mode-menu bible-lookup-search-mode-map
+  "Menu for `bible-lookup-search-mode'."
+  '("Bible-Search"
+    ["Go to Verse" bible-lookup-search-goto
+     :active (get-text-property (point) 'bible-lookup-reference)]
+    ["Next Result" next-line]
+    ["Previous Result" previous-line]
+    "---"
+    ["Copy Verse" bible-lookup-copy-verse
+     :active (get-text-property (point) 'bible-lookup-reference)]
+    ["Search..." bible-lookup-search]
+    ["Look Up Reference..." bible-lookup]
+    "---"
+    ["Quit" quit-window]))
 
 (define-derived-mode bible-lookup-search-mode special-mode "Bible-Search"
   "Major mode for local Bible search results.
