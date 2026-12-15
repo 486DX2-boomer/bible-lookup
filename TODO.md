@@ -13,6 +13,11 @@ Feature ideas, roughly ordered by value-to-effort. No ELPA/MELPA submission plan
    much of the URL building and version handling — so on hold for now, but
    kept in mind as the eventual direction.
 
+3. Multiple commentaries: user-registered commentary files alongside the
+   bundled MHC, a `bible-lookup-default-commentary` setting, and
+   `bible-lookup-other-commentary` (`C`) to open another one. Nothing else
+   bundled. Spec and plan: `docs/commentaries.md`.
+
 ## Rejected
 
 - Fetch into a buffer via an API: would mean API calls and caching. Superseded
