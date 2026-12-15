@@ -422,6 +422,7 @@ chapter or book; signal an error if it starts past the end."
     (define-key map "g" #'bible-lookup)
     (define-key map "s" #'bible-lookup-search)
     (define-key map "w" #'bible-lookup-copy-verse)
+    (define-key map "q" #'bible-lookup-quit)
     (define-key map (kbd "M-n") #'bible-lookup-new-reader)
     map)
   "Keymap for `bible-lookup-mode'.")
@@ -438,7 +439,7 @@ chapter or book; signal an error if it starts past the end."
      :active (get-text-property (point) 'bible-lookup-reference)]
     ["Search..." bible-lookup-search]
     "---"
-    ["Quit" quit-window]))
+    ["Quit" bible-lookup-quit]))
 
 (define-derived-mode bible-lookup-mode special-mode "Bible"
   "Major mode for reading the local Bible text.
@@ -593,6 +594,11 @@ at point or the passage shown in the current reader."
      (inhibit-same-window . t))
    (generate-new-buffer (format "*%s*" bible-lookup-local-version))))
 
+(defun bible-lookup-quit ()
+  "Quit the selected window and kill its buffer."
+  (interactive)
+  (quit-window t))
+
 (defun bible-lookup-copy-verse ()
   "Copy the verse at point to the kill ring, followed by its reference."
   (interactive)
@@ -612,6 +618,7 @@ at point or the passage shown in the current reader."
     (define-key map "p" #'previous-line)
     (define-key map "s" #'bible-lookup-search)
     (define-key map "w" #'bible-lookup-copy-verse)
+    (define-key map "q" #'bible-lookup-quit)
     map)
   "Keymap for `bible-lookup-search-mode'.")
 
@@ -628,7 +635,7 @@ at point or the passage shown in the current reader."
     ["Search..." bible-lookup-search]
     ["Look Up Reference..." bible-lookup]
     "---"
-    ["Quit" quit-window]))
+    ["Quit" bible-lookup-quit]))
 
 (define-derived-mode bible-lookup-search-mode special-mode "Bible-Search"
   "Major mode for local Bible search results.
