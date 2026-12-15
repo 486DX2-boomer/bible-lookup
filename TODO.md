@@ -21,6 +21,14 @@ Feature ideas, roughly ordered by value-to-effort. No ELPA/MELPA submission plan
 
 ## Done
 
+- v0.12.0: Matthew Henry's Complete Commentary, bundled as `mhc.tsv`
+  (generated from CrossWire's public-domain SWORD module by
+  `tools/make-mhc-tsv.py`; Henry's quoted KJV text dropped since the reader
+  shows it). `c` in the reader or search results, or
+  `bible-lookup-commentary`, opens `*MHC*` on the chapter at the verse's
+  section and selects it. A visible `*MHC*` follows the reader;
+  cross-references are buttons. Works with either backend.
+
 - v0.11.0: reader polish. Menu bar menus in `*KJV*` and `*KJV search*`;
   `bible-lookup-new-reader` (`M-n`) opens a second reader for side-by-side
   reading, with lookups going to the current or most recently used reader; `q`
