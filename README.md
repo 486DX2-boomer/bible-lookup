@@ -76,12 +76,33 @@ Keys in `*KJV*`:
 | `g` | look up another reference |
 | `s` | search |
 | `w` | copy verse at point with its reference: `For God so loved… (John 3:16 KJV)` |
+| `c` | Matthew Henry's commentary on the verse at point (see below) |
 | `M-n` | open a reference in a new reader (`*KJV*<2>`) in another window, for side-by-side reading |
 | `q` | close the window and kill the buffer |
 
 With several readers open, a lookup goes to the one you're in, or else the one used most recently.
 
-In `*KJV search*`, `RET` opens the result at point in the reader.
+In `*KJV search*`, `RET` opens the result at point in the reader, and `c` its commentary.
+
+## Commentary
+
+The repo also bundles Matthew Henry's Complete Commentary on the Whole Bible as `mhc.tsv`. `c` in the reader, or `M-x bible-lookup-commentary` anywhere (it prompts for a reference), opens `*MHC*` in another window and moves to it. It shows the chapter's introduction and every section of commentary on the chapter, starting at the section on your verse (`John 3:16` lands on `Verses 1–21 · Christ's Interview with Nicodemus.`). While `*MHC*` is visible, it follows the reader: `n`, `p` and `g` there move the commentary too. The commentary works with either backend.
+
+Henry's cross-references (`John iii. 21`, `v. 2`) are buttons: `RET` or a click shows the passage in the reader (or BibleGateway with the `web` backend) and leaves you in the commentary.
+
+Keys in `*MHC*`:
+
+| Key | Action |
+|---|---|
+| `n` / `p` | next / previous section |
+| `N` / `P` | next / previous chapter (crosses books) |
+| `TAB` / `S-TAB` | next / previous cross-reference |
+| `v` | show the section's verses in the reader |
+| `i` | the book's introduction (for Genesis, also Henry's preface to the volume) |
+| `g` | commentary on another reference |
+| `q` | close the window and kill the buffer |
+
+The first use loads the file, which takes a fraction of a second.
 
 ### kjv.tsv
 
@@ -93,3 +114,17 @@ Genesis	1	1	In the beginning God created the heaven and the earth.
 ```
 
 66 books, 1,189 chapters, 31,102 verses in canonical order, with no header row. Book names are spelled out in full (`1 John`, `Song of Solomon`, `Psalms`). Generated from [eBible.org's public-domain KJV](https://ebible.org/Scriptures/eng-kjv_vpl.zip) (1769 standard text) by `tools/make-kjv-tsv.py`, which drops the Apocrypha, removes italics brackets (`[was]` → `was`) and pilcrows, and validates the counts. Use it for anything you like. Point `bible-lookup-local-file` at another file in the same format to use a different text.
+
+### mhc.tsv
+
+UTF-8, one section of commentary per line: book, first chapter and verse, last chapter and verse, section title, then one field per paragraph, all tab-separated.
+
+```
+John	3	1	3	21	Christ's Interview with Nicodemus.	We found, in the close of the foregoing chapter, …	I. Who this Nicodemus was. …
+John	3	0	3	0		In this chapter we have, I. Christ's discourse with Nicodemus, … {John 3:1-21|ver. 1-21}. …
+Genesis	0	0	0	0		*PREFACE*	THOUGH it is most my concern, …
+```
+
+Verse numbers 0 mark a chapter's introduction, and chapter numbers 0 too the book's. Many sections have no title: Henry titles a run of sections once. Paragraphs use three bits of markup: `_italic_`, `*bold*` (headings in introductions), and `{John 3:21|John iii. 21}`, a cross-reference with its target and the text as Henry wrote it.
+
+5,501 rows, 4,248 sections covering all 31,102 KJV verses, about 36 MB. Generated from [CrossWire's public-domain MHC module](https://www.crosswire.org/ftpmirror/pub/sword/packages/rawzip/MHC.zip) (prepared from [CCEL](https://www.ccel.org/)'s text) by `tools/make-mhc-tsv.py`, which drops Henry's printed KJV text at the head of each section (the reader shows it), repairs a few mis-indexed sections, and validates coverage. Point `bible-lookup-commentary-file` at another file in the same format to use a different commentary.

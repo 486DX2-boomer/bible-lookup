@@ -27,6 +27,7 @@
 ;;; Code:
 
 (require 'browse-url)
+(require 'cl-lib)
 (require 'subr-x)
 (require 'thingatpt)
 (require 'url-util)
@@ -80,6 +81,25 @@ BOOK spelled as in `bible-lookup--book-names':
 (defconst bible-lookup-local-version "KJV"
   "Version code of the text in `bible-lookup-local-file'.")
 
+(defcustom bible-lookup-commentary-file
+  (expand-file-name "mhc.tsv" bible-lookup--directory)
+  "File holding the commentary shown by `bible-lookup-commentary'.
+Each line is one section: BOOK, CH1, V1, CH2, V2, TITLE and then
+one field per paragraph, separated by tabs.  The section covers
+CH1:V1 through CH2:V2.  V1 = V2 = 0 marks a chapter introduction,
+and all four numbers 0 the book introduction.  Paragraphs may
+contain _italic_, *bold* and {TARGET|TEXT} cross-references:
+
+  John<TAB>3<TAB>1<TAB>3<TAB>21<TAB>Christ's Interview ...<TAB>We found ..."
+  :type 'file
+  :group 'bible-lookup)
+
+(defconst bible-lookup-commentary-name "Matthew Henry"
+  "Name of the commentary in `bible-lookup-commentary-file'.")
+
+(defconst bible-lookup-commentary-code "MHC"
+  "Short name of the commentary, used for its buffer name.")
+
 (defface bible-lookup-chapter-heading
   '((t :inherit bold :height 1.2))
   "Face for chapter headings in the local Bible reader."
@@ -103,6 +123,11 @@ BOOK spelled as in `bible-lookup--book-names':
 (defface bible-lookup-match
   '((t :inherit match))
   "Face for matched words in local search results."
+  :group 'bible-lookup)
+
+(defface bible-lookup-commentary-heading
+  '((t :inherit bold))
+  "Face for section headings in the commentary buffer."
   :group 'bible-lookup)
 
 (defconst bible-lookup-base-url "https://www.biblegateway.com/passage/"
@@ -426,6 +451,7 @@ chapter or book; signal an error if it starts past the end."
     (define-key map "g" #'bible-lookup)
     (define-key map "s" #'bible-lookup-search)
     (define-key map "w" #'bible-lookup-copy-verse)
+    (define-key map "c" #'bible-lookup-commentary)
     (define-key map "q" #'bible-lookup-quit)
     (define-key map (kbd "M-n") #'bible-lookup-new-reader)
     map)
@@ -441,6 +467,7 @@ chapter or book; signal an error if it starts past the end."
     "---"
     ["Copy Verse" bible-lookup-copy-verse
      :active (get-text-property (point) 'bible-lookup-reference)]
+    ["Commentary" bible-lookup-commentary]
     ["Search..." bible-lookup-search]
     "---"
     ["Quit" bible-lookup-quit]))
@@ -519,7 +546,8 @@ ACTION is a `display-buffer' action, defaulting to
     (pop-to-buffer buffer (or action bible-lookup--display-action))
     (goto-char (or first (point-min)))
     ;; Show a couple of lines of context above the requested verse.
-    (set-window-start nil (save-excursion (forward-line -2) (point)))))
+    (set-window-start nil (save-excursion (forward-line -2) (point)))
+    (bible-lookup--commentary-follow ref)))
 
 (defun bible-lookup--local-show (reference &optional action buffer)
   "Show REFERENCE, a string such as \"John 3:16\", in a reader buffer.
@@ -537,26 +565,36 @@ Use the local reader or BibleGateway per `bible-lookup-backend'."
     (let ((bible-lookup-version (or version bible-lookup-version)))
       (browse-url (bible-lookup--build-url reference)))))
 
+(defun bible-lookup--offset-chapter (book ch delta count)
+  "Return (BOOK . CHAPTER) for the chapter DELTA after BOOK CH.
+DELTA is 1 or -1.  Crosses into the next or previous book.  COUNT
+is a function returning the number of chapters in a book."
+  (let ((ch (+ ch delta))
+        (index (- (length bible-lookup--book-names)
+                  (length (member book bible-lookup--book-names)))))
+    (cond
+     ((< ch 1)
+      (when (= index 0)
+        (user-error "Beginning of the Bible"))
+      (setq book (nth (1- index) bible-lookup--book-names)
+            ch (funcall count book)))
+     ((> ch (funcall count book))
+      (setq book (nth (1+ index) bible-lookup--book-names)
+            ch 1)
+      (unless book
+        (user-error "End of the Bible"))))
+    (cons book ch)))
+
 (defun bible-lookup--step-chapter (delta)
   "Show the chapter DELTA chapters after the one displayed.
 DELTA is 1 or -1.  Crosses into the next or previous book."
   (unless bible-lookup--displayed
     (user-error "No passage displayed"))
   (pcase-let* ((`(,book ,ch1 ,_ ,ch2 ,_) bible-lookup--displayed)
-               (ch (+ (if (> delta 0) ch2 ch1) delta))
-               (index (- (length bible-lookup--book-names)
-                         (length (member book bible-lookup--book-names)))))
-    (cond
-     ((< ch 1)
-      (when (= index 0)
-        (user-error "Beginning of the Bible"))
-      (setq book (nth (1- index) bible-lookup--book-names)
-            ch (length (bible-lookup--chapters book))))
-     ((> ch (length (bible-lookup--chapters book)))
-      (setq book (nth (1+ index) bible-lookup--book-names)
-            ch 1)
-      (unless book
-        (user-error "End of the Bible"))))
+               (`(,book . ,ch)
+                (bible-lookup--offset-chapter
+                 book (if (> delta 0) ch2 ch1) delta
+                 (lambda (b) (length (bible-lookup--chapters b))))))
     (bible-lookup--local-display (list book ch nil ch nil)
                                  '(display-buffer-same-window)
                                  (current-buffer))))
@@ -622,6 +660,7 @@ at point or the passage shown in the current reader."
     (define-key map "p" #'previous-line)
     (define-key map "s" #'bible-lookup-search)
     (define-key map "w" #'bible-lookup-copy-verse)
+    (define-key map "c" #'bible-lookup-commentary)
     (define-key map "q" #'bible-lookup-quit)
     map)
   "Keymap for `bible-lookup-search-mode'.")
@@ -635,6 +674,8 @@ at point or the passage shown in the current reader."
     ["Previous Result" previous-line]
     "---"
     ["Copy Verse" bible-lookup-copy-verse
+     :active (get-text-property (point) 'bible-lookup-reference)]
+    ["Commentary" bible-lookup-commentary
      :active (get-text-property (point) 'bible-lookup-reference)]
     ["Search..." bible-lookup-search]
     ["Look Up Reference..." bible-lookup]
@@ -708,6 +749,385 @@ A straight or curly apostrophe in QUERY matches either."
      reference
      '((display-buffer-reuse-window display-buffer-use-some-window)
        (inhibit-same-window . t)))))
+
+;;;; Commentary: data
+
+(defvar bible-lookup--commentary-index nil
+  "Hash table mapping book names to vectors of commentary rows.
+Element 0 of a book's vector lists its introduction, and element N
+the rows touching chapter N, in order.  A row is a list (CH1 V1 CH2
+V2 TITLE START END); START and END delimit its paragraphs in
+`bible-lookup--commentary-data'.  Loaded on first use.")
+
+(defvar bible-lookup--commentary-index-file nil
+  "File `bible-lookup--commentary-index' was loaded from.")
+
+(defconst bible-lookup--commentary-data " *bible-lookup-commentary-data*"
+  "Name of the hidden buffer holding `bible-lookup-commentary-file'.")
+
+(defun bible-lookup--commentary-load ()
+  "Return the commentary index, loading the commentary if needed."
+  (unless (and bible-lookup--commentary-index
+               (equal bible-lookup--commentary-index-file
+                      bible-lookup-commentary-file)
+               (get-buffer bible-lookup--commentary-data))
+    (let ((file bible-lookup-commentary-file)
+          (books (make-hash-table :test #'equal)))
+      (unless (file-readable-p file)
+        (user-error "Commentary not found: %s" file))
+      (message "Loading commentary...")
+      (with-current-buffer (get-buffer-create bible-lookup--commentary-data)
+        (buffer-disable-undo)
+        (erase-buffer)
+        (let ((coding-system-for-read 'utf-8))
+          (insert-file-contents file))
+        (goto-char (point-min))
+        ;; First collect each book's rows, newest first.
+        (while (re-search-forward
+                (concat "^\\([^\t\n]+\\)\t\\([0-9]+\\)\t\\([0-9]+\\)"
+                        "\t\\([0-9]+\\)\t\\([0-9]+\\)\t\\([^\t\n]*\\)")
+                nil t)
+          (push (list (string-to-number (match-string 2))
+                      (string-to-number (match-string 3))
+                      (string-to-number (match-string 4))
+                      (string-to-number (match-string 5))
+                      (match-string-no-properties 6)
+                      (match-end 0) (line-end-position))
+                (gethash (match-string-no-properties 1) books))
+          (forward-line 1)))
+      ;; Then file each row under every chapter it touches.
+      (maphash
+       (lambda (book rows)
+         (let ((chapters (make-vector
+                          (1+ (apply #'max (mapcar #'cl-third rows))) nil)))
+           (dolist (row rows)
+             (dolist (ch (number-sequence (car row) (nth 2 row)))
+               (push row (aref chapters ch))))
+           (puthash book chapters books)))
+       books)
+      (setq bible-lookup--commentary-index books
+            bible-lookup--commentary-index-file file)
+      (message "Loading commentary...done")))
+  bible-lookup--commentary-index)
+
+(defun bible-lookup--commentary-chapters (book)
+  "Return the vector of commentary rows for BOOK; see the index."
+  (or (gethash book (bible-lookup--commentary-load))
+      (user-error "%s is not in %s" book bible-lookup-commentary-file)))
+
+(defun bible-lookup--commentary-count (book)
+  "Return the number of chapters of BOOK in the commentary."
+  (1- (length (bible-lookup--commentary-chapters book))))
+
+;;;; Commentary: buffer
+
+(defvar bible-lookup--commentary-following t
+  "Non-nil if a visible commentary follows the reader.
+Bound to nil while the commentary itself shows a passage.")
+
+(defvar-local bible-lookup--commentary-displayed nil
+  "Book and chapter shown in this commentary buffer, as (BOOK . CHAPTER).
+CHAPTER 0 is the book introduction.")
+
+(defvar-local bible-lookup--commentary-sections nil
+  "List of (POSITION CH1 V1 CH2 V2) for the sections shown, in order.")
+
+(define-button-type 'bible-lookup-commentary-reference
+  'follow-link t
+  'help-echo "mouse-2, RET: show this passage"
+  'action (lambda (button)
+            (bible-lookup--commentary-visit
+             (button-get button 'bible-lookup-reference))))
+
+(defvar bible-lookup-commentary-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map "n" #'bible-lookup-commentary-next-section)
+    (define-key map "p" #'bible-lookup-commentary-previous-section)
+    (define-key map "N" #'bible-lookup-commentary-next-chapter)
+    (define-key map "P" #'bible-lookup-commentary-previous-chapter)
+    (define-key map "v" #'bible-lookup-commentary-show-passage)
+    (define-key map "i" #'bible-lookup-commentary-introduction)
+    (define-key map "g" #'bible-lookup-commentary)
+    (define-key map (kbd "TAB") #'forward-button)
+    (define-key map (kbd "<backtab>") #'backward-button)
+    (define-key map "q" #'bible-lookup-quit)
+    map)
+  "Keymap for `bible-lookup-commentary-mode'.")
+
+(easy-menu-define bible-lookup-commentary-mode-menu
+  bible-lookup-commentary-mode-map
+  "Menu for `bible-lookup-commentary-mode'."
+  '("Commentary"
+    ["Commentary on..." bible-lookup-commentary]
+    ["Show Passage" bible-lookup-commentary-show-passage]
+    ["Book Introduction" bible-lookup-commentary-introduction]
+    "---"
+    ["Next Section" bible-lookup-commentary-next-section]
+    ["Previous Section" bible-lookup-commentary-previous-section]
+    ["Next Chapter" bible-lookup-commentary-next-chapter]
+    ["Previous Chapter" bible-lookup-commentary-previous-chapter]
+    "---"
+    ["Quit" bible-lookup-quit]))
+
+(define-derived-mode bible-lookup-commentary-mode special-mode "Commentary"
+  "Major mode for reading the bundled Bible commentary.
+Cross-references are buttons that show the passage in the reader.
+\\{bible-lookup-commentary-mode-map}"
+  (setq truncate-lines nil)
+  (visual-line-mode 1))
+
+(defun bible-lookup--commentary-markup (beg end)
+  "Render the commentary markup between BEG and END.
+Turns {TARGET|TEXT} into a button and _TEXT_ and *TEXT* into
+italic and bold, removing the delimiters."
+  (save-excursion
+    (let ((end (copy-marker end)))
+      (goto-char beg)
+      (while (re-search-forward "{\\([^|}\n]*\\)|\\([^}\n]*\\)}" end t)
+        (let ((target (match-string-no-properties 1))
+              (start (match-beginning 0)))
+          (replace-match (match-string-no-properties 2) t t)
+          (make-text-button start (point)
+                            'type 'bible-lookup-commentary-reference
+                            'face 'button
+                            'bible-lookup-reference target
+                            'help-echo target)))
+      (dolist (markup '(("_" . italic) ("*" . bold)))
+        (goto-char beg)
+        (while (re-search-forward
+                (let ((delim (regexp-quote (car markup))))
+                  (concat delim "[^" (car markup) "\n]*" delim))
+                end t)
+          ;; Delete the delimiters one at a time to keep the
+          ;; properties (buttons) of the text between them.
+          (let ((start (match-beginning 0))
+                (stop (copy-marker (match-end 0))))
+            (delete-region (1- stop) stop)
+            (delete-region start (1+ start))
+            (add-face-text-property start stop (cdr markup) t)
+            (goto-char stop)))))))
+
+(defun bible-lookup--commentary-insert-row (row)
+  "Insert the paragraphs of commentary ROW, rendering their markup."
+  (let ((text (with-current-buffer bible-lookup--commentary-data
+                (buffer-substring-no-properties (nth 5 row) (nth 6 row)))))
+    (dolist (para (split-string text "\t" t))
+      (let ((beg (point)))
+        (insert para "\n\n")
+        (bible-lookup--commentary-markup beg (point))))))
+
+(defun bible-lookup--commentary-heading (row)
+  "Return the heading for section ROW, such as \"Verses 1-21 · Title\"."
+  (pcase-let ((`(,ch1 ,v1 ,ch2 ,v2 ,title . ,_) row))
+    (concat (cond ((/= ch1 ch2) (format "Verses %d:%d–%d:%d" ch1 v1 ch2 v2))
+                  ((= v1 v2) (format "Verse %d" v1))
+                  (t (format "Verses %d–%d" v1 v2)))
+            (if (string-empty-p title) "" (concat " · " title)))))
+
+(defun bible-lookup--commentary-render (book ch)
+  "Fill the current buffer with the commentary on BOOK chapter CH.
+CH 0 means the book introduction."
+  (let ((rows (aref (bible-lookup--commentary-chapters book) ch))
+        (inhibit-read-only t)
+        (sections nil))
+    (erase-buffer)
+    (if (= ch 0)
+        (insert (propertize (format "Introduction to %s" book)
+                            'face 'bible-lookup-chapter-heading)
+                "\n\n")
+      (insert (propertize (format "%s %d" book ch)
+                          'face 'bible-lookup-chapter-heading)
+              "\n\n")
+      (when (and (= ch 1) (aref (bible-lookup--commentary-chapters book) 0))
+        (insert-text-button (format "Introduction to %s" book)
+                            'action (lambda (_)
+                                      (bible-lookup-commentary-introduction)))
+        (insert "\n\n")))
+    (dolist (row rows)
+      (if (= (nth 1 row) 0)
+          (bible-lookup--commentary-insert-row row)
+        (let ((beg (point)))
+          (push (cons beg (cl-subseq row 0 4)) sections)
+          (insert (propertize (bible-lookup--commentary-heading row)
+                              'face 'bible-lookup-commentary-heading)
+                  "\n\n")
+          (bible-lookup--commentary-insert-row row)
+          (put-text-property beg (point) 'bible-lookup-commentary-section
+                             (cons book (cl-subseq row 0 4))))))
+    (setq bible-lookup--commentary-displayed (cons book ch)
+          bible-lookup--commentary-sections (nreverse sections)
+          header-line-format
+          (format " %s (%s)"
+                  (if (= ch 0) (format "%s: introduction" book)
+                    (format "%s %d" book ch))
+                  bible-lookup-commentary-name))))
+
+(defun bible-lookup--commentary-position (ch verse)
+  "Return the start of the shown section covering CH:VERSE, or nil."
+  (car (cl-find-if (lambda (s)
+                     (pcase-let ((`(,_ ,ch1 ,v1 ,ch2 ,v2) s))
+                       (and (or (> ch ch1) (and (= ch ch1) (>= verse v1)))
+                            (or (< ch ch2) (and (= ch ch2) (<= verse v2))))))
+                   bible-lookup--commentary-sections)))
+
+(defun bible-lookup--commentary-display (book ch &optional verse select)
+  "Show the commentary on BOOK chapter CH, at the section on VERSE.
+CH 0 means the book introduction.  With SELECT, display the
+buffer in another window and select it; otherwise only update
+the buffer and any window already showing it."
+  (let ((count (bible-lookup--commentary-count book))
+        (buffer (get-buffer-create
+                 (format "*%s*" bible-lookup-commentary-code)))
+        pos)
+    (when (> ch count)
+      (user-error "%s has %d chapter%s" book count (if (= count 1) "" "s")))
+    (with-current-buffer buffer
+      (unless (derived-mode-p 'bible-lookup-commentary-mode)
+        (bible-lookup-commentary-mode))
+      (unless (equal bible-lookup--commentary-displayed (cons book ch))
+        (bible-lookup--commentary-render book ch))
+      (setq pos (or (and verse (bible-lookup--commentary-position ch verse))
+                    (point-min)))
+      (goto-char pos))
+    (when select
+      (pop-to-buffer buffer
+                     (if (eq (current-buffer) buffer)
+                         '(display-buffer-same-window)
+                       '((display-buffer-reuse-window
+                          display-buffer-pop-up-window
+                          display-buffer-use-some-window)
+                         (inhibit-same-window . t)))))
+    (let ((window (get-buffer-window buffer)))
+      (when window
+        (set-window-point window pos)
+        (set-window-start window pos)))))
+
+(defun bible-lookup--commentary-follow (ref)
+  "Move a visible commentary buffer to parsed reference REF.
+Called when the reader shows REF."
+  (let ((buffer (get-buffer (format "*%s*" bible-lookup-commentary-code))))
+    (when (and bible-lookup--commentary-following
+               buffer (get-buffer-window buffer))
+      (pcase-let ((`(,book ,ch1 ,v1 . ,_) ref))
+        (bible-lookup--commentary-display book ch1 v1)))))
+
+(defun bible-lookup--commentary-visit (reference)
+  "Show REFERENCE, a string, from the commentary.
+Use the reader or BibleGateway per `bible-lookup-backend', keeping
+the commentary selected and where it is."
+  (let ((window (selected-window))
+        (bible-lookup--commentary-following nil))
+    (if (bible-lookup--use-local-p nil)
+        (bible-lookup--local-show
+         reference
+         '((display-buffer-reuse-window
+            display-buffer-pop-up-window
+            display-buffer-use-some-window)
+           (inhibit-same-window . t)))
+      (bible-lookup--show reference nil))
+    (when (window-live-p window)
+      (select-window window))))
+
+(defun bible-lookup--commentary-section-at-point ()
+  "Return the section at point as a reference string, or nil."
+  (let ((section (get-text-property (point) 'bible-lookup-commentary-section)))
+    (and section (bible-lookup--format-reference section))))
+
+;;;; Commentary: commands
+
+;;;###autoload
+(defun bible-lookup-commentary (reference)
+  "Show Matthew Henry's commentary on REFERENCE and select it.
+The commentary buffer shows the whole chapter, starting at the
+section on the verse REFERENCE names.  While it is visible, it
+follows the reader to whatever passage that shows.
+Interactively, in the reader or search results use the verse at
+point, or the passage shown; elsewhere, or with a prefix argument,
+prompt for the reference."
+  (interactive
+   (list (or (and (not current-prefix-arg)
+                  (derived-mode-p 'bible-lookup-mode 'bible-lookup-search-mode)
+                  (or (get-text-property (point) 'bible-lookup-reference)
+                      (and bible-lookup--displayed
+                           (bible-lookup--format-reference
+                            bible-lookup--displayed))))
+             (let ((default (or (bible-lookup--reference-at-point)
+                                (bible-lookup--commentary-section-at-point))))
+               (completing-read
+                (format "Commentary on%s: "
+                        (if default (format " (default %s)" default) ""))
+                #'bible-lookup--completion-table
+                nil nil nil 'bible-lookup-history default)))))
+  (when (string-blank-p reference)
+    (user-error "No reference given"))
+  (pcase-let ((`(,book ,ch1 ,v1 . ,_)
+               (or (bible-lookup--parse-reference reference)
+                   (user-error "Cannot parse reference: %s" reference))))
+    (when (< ch1 1)
+      (user-error "No chapter %d in %s" ch1 book))
+    (bible-lookup--commentary-display book ch1 v1 t)))
+
+(defun bible-lookup-commentary-introduction ()
+  "Show the commentary's introduction to the book being shown."
+  (interactive)
+  (unless bible-lookup--commentary-displayed
+    (user-error "No commentary displayed"))
+  (bible-lookup--commentary-display (car bible-lookup--commentary-displayed)
+                                    0 nil t))
+
+(defun bible-lookup--commentary-step-section (delta)
+  "Move to the start of the section DELTA sections away (1 or -1)."
+  (let* ((starts (mapcar #'car bible-lookup--commentary-sections))
+         (target (if (> delta 0)
+                     (cl-find-if (lambda (p) (> p (point))) starts)
+                   (cl-find-if (lambda (p) (< p (point))) (reverse starts)))))
+    (unless target
+      (user-error "No %s section in this chapter"
+                  (if (> delta 0) "next" "previous")))
+    (goto-char target)
+    (set-window-start nil target)))
+
+(defun bible-lookup-commentary-next-section ()
+  "Move to the next section of the commentary."
+  (interactive)
+  (bible-lookup--commentary-step-section 1))
+
+(defun bible-lookup-commentary-previous-section ()
+  "Move to the previous section of the commentary."
+  (interactive)
+  (bible-lookup--commentary-step-section -1))
+
+(defun bible-lookup--commentary-step-chapter (delta)
+  "Show the commentary DELTA chapters away (1 or -1), crossing books."
+  (unless bible-lookup--commentary-displayed
+    (user-error "No commentary displayed"))
+  (pcase-let ((`(,book . ,ch)
+               (bible-lookup--offset-chapter
+                (car bible-lookup--commentary-displayed)
+                (cdr bible-lookup--commentary-displayed)
+                delta #'bible-lookup--commentary-count)))
+    (bible-lookup--commentary-display book ch nil t)))
+
+(defun bible-lookup-commentary-next-chapter ()
+  "Show the commentary on the next chapter."
+  (interactive)
+  (bible-lookup--commentary-step-chapter 1))
+
+(defun bible-lookup-commentary-previous-chapter ()
+  "Show the commentary on the previous chapter."
+  (interactive)
+  (bible-lookup--commentary-step-chapter -1))
+
+(defun bible-lookup-commentary-show-passage ()
+  "Show the passage of the section at point, keeping the commentary selected.
+Outside any section, show the whole chapter."
+  (interactive)
+  (unless bible-lookup--commentary-displayed
+    (user-error "No commentary displayed"))
+  (bible-lookup--commentary-visit
+   (or (bible-lookup--commentary-section-at-point)
+       (pcase-let ((`(,book . ,ch) bible-lookup--commentary-displayed))
+         (if (= ch 0) book (format "%s %d" book ch))))))
 
 ;;;; Commands
 
