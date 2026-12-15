@@ -422,6 +422,7 @@ chapter or book; signal an error if it starts past the end."
     (define-key map "g" #'bible-lookup)
     (define-key map "s" #'bible-lookup-search)
     (define-key map "w" #'bible-lookup-copy-verse)
+    (define-key map (kbd "M-n") #'bible-lookup-new-reader)
     map)
   "Keymap for `bible-lookup-mode'.")
 
@@ -429,6 +430,7 @@ chapter or book; signal an error if it starts past the end."
   "Menu for `bible-lookup-mode'."
   '("Bible"
     ["Look Up Reference..." bible-lookup]
+    ["Open in New Reader..." bible-lookup-new-reader]
     ["Next Chapter" bible-lookup-next-chapter]
     ["Previous Chapter" bible-lookup-previous-chapter]
     "---"
@@ -480,12 +482,24 @@ first of them, or nil if REF names whole chapters."
         (insert "\n")))
     first))
 
-(defun bible-lookup--local-display (ref &optional action)
-  "Show parsed reference REF in the reader buffer and select it.
+(defun bible-lookup--reader-buffer ()
+  "Return the reader buffer a lookup should use.
+That is the current buffer if it is a reader, else the most
+recently selected reader, else a new one."
+  (or (and (derived-mode-p 'bible-lookup-mode) (current-buffer))
+      (catch 'found
+        (dolist (buffer (buffer-list))
+          (when (eq (buffer-local-value 'major-mode buffer) 'bible-lookup-mode)
+            (throw 'found buffer))))
+      (get-buffer-create (format "*%s*" bible-lookup-local-version))))
+
+(defun bible-lookup--local-display (ref &optional action buffer)
+  "Show parsed reference REF in a reader buffer and select it.
 ACTION is a `display-buffer' action, defaulting to
-`bible-lookup--display-action'."
+`bible-lookup--display-action'.  BUFFER defaults to
+`bible-lookup--reader-buffer'."
   (let* ((ref (bible-lookup--resolve ref))
-         (buffer (get-buffer-create (format "*%s*" bible-lookup-local-version)))
+         (buffer (or buffer (bible-lookup--reader-buffer)))
          first)
     (with-current-buffer buffer
       (unless (derived-mode-p 'bible-lookup-mode)
@@ -502,13 +516,13 @@ ACTION is a `display-buffer' action, defaulting to
     ;; Show a couple of lines of context above the requested verse.
     (set-window-start nil (save-excursion (forward-line -2) (point)))))
 
-(defun bible-lookup--local-show (reference &optional action)
-  "Show REFERENCE, a string such as \"John 3:16\", in the reader buffer.
-ACTION is as for `bible-lookup--local-display'."
+(defun bible-lookup--local-show (reference &optional action buffer)
+  "Show REFERENCE, a string such as \"John 3:16\", in a reader buffer.
+ACTION and BUFFER are as for `bible-lookup--local-display'."
   (bible-lookup--local-display
    (or (bible-lookup--parse-reference reference)
        (user-error "Cannot parse reference: %s" reference))
-   action))
+   action buffer))
 
 (defun bible-lookup--show (reference version)
   "Show REFERENCE in VERSION, a translation code or nil for the default.
@@ -539,7 +553,8 @@ DELTA is 1 or -1.  Crosses into the next or previous book."
       (unless book
         (user-error "End of the Bible"))))
     (bible-lookup--local-display (list book ch nil ch nil)
-                                 '(display-buffer-same-window))))
+                                 '(display-buffer-same-window)
+                                 (current-buffer))))
 
 (defun bible-lookup-next-chapter ()
   "Show the next chapter in the local Bible reader."
@@ -550,6 +565,33 @@ DELTA is 1 or -1.  Crosses into the next or previous book."
   "Show the previous chapter in the local Bible reader."
   (interactive)
   (bible-lookup--step-chapter -1))
+
+;;;###autoload
+(defun bible-lookup-new-reader (reference)
+  "Show REFERENCE in a new local reader buffer, in another window.
+Use this to read two passages side by side.  Later lookups go to
+the reader you are in, or else the reader used most recently.
+Interactively, prompt for the reference, defaulting to the verse
+at point or the passage shown in the current reader."
+  (interactive
+   (let ((default (or (get-text-property (point) 'bible-lookup-reference)
+                      (and bible-lookup--displayed
+                           (bible-lookup--format-reference
+                            bible-lookup--displayed))
+                      (bible-lookup--reference-at-point))))
+     (list (completing-read
+            (format "Bible reference (%s, new reader)%s: "
+                    bible-lookup-local-version
+                    (if default (format " (default %s)" default) ""))
+            #'bible-lookup--completion-table
+            nil nil nil 'bible-lookup-history default))))
+  (when (string-blank-p reference)
+    (user-error "No reference given"))
+  (bible-lookup--local-show
+   (string-trim reference)
+   '((display-buffer-pop-up-window display-buffer-use-some-window)
+     (inhibit-same-window . t))
+   (generate-new-buffer (format "*%s*" bible-lookup-local-version))))
 
 (defun bible-lookup-copy-verse ()
   "Copy the verse at point to the kill ring, followed by its reference."

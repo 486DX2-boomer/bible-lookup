@@ -76,7 +76,10 @@ Keys in `*KJV*`:
 | `g` | look up another reference |
 | `s` | search |
 | `w` | copy verse at point with its reference: `For God so loved… (John 3:16 KJV)` |
+| `M-n` | open a reference in a new reader (`*KJV*<2>`) in another window, for side-by-side reading |
 | `q` | close the window |
+
+With several readers open, a lookup goes to the one you're in, or else the one used most recently.
 
 In `*KJV search*`, `RET` opens the result at point in the reader.
 
