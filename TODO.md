@@ -21,6 +21,12 @@ Feature ideas, roughly ordered by value-to-effort. No ELPA/MELPA submission plan
 
 ## Done
 
+- v0.11.0: reader polish. Menu bar menus in `*KJV*` and `*KJV search*`;
+  `bible-lookup-new-reader` (`M-n`) opens a second reader for side-by-side
+  reading, with lookups going to the current or most recently used reader; `q`
+  kills the buffer instead of burying it; a bare book name (`Hebrews`) opens
+  chapter 1.
+
 - v0.10.0: offline backend. `bible-lookup-backend` (`web` default, `local`)
   routes `bible-lookup`, `-at-point`, `-again` and `-search` to a bundled KJV
   (`kjv.tsv`, generated from eBible.org's public-domain text by
