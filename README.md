@@ -66,7 +66,7 @@ The repo bundles the full KJV as `kjv.tsv`. To read it inside Emacs instead of t
 
 `bible-lookup`, `-at-point`, `-again` and `-search` then use the bundled text. A lookup opens a read-only `*KJV*` buffer in a split window, showing the whole chapter with the requested verses highlighted. Search lists the matching verses in `*KJV search*`, matching whole words and ignoring case (`in Christ` finds 77 verses). `C-u` with a translation other than KJV still goes to BibleGateway. `bible-lookup-parallel` and the lexicon commands are always web-only.
 
-References accepted: `Psalm 23`, `John 3:16`, `John 3:16-18`, `Gen 1:31-2:3`, `Ruth 1-2`, `1Cor 13:4`, `Jude 5`.
+References accepted: `Hebrews` (chapter 1), `Psalm 23`, `John 3:16`, `John 3:16-18`, `Gen 1:31-2:3`, `Ruth 1-2`, `1Cor 13:4`, `Jude 5`.
 
 Keys in `*KJV*`:
 

@@ -283,36 +283,40 @@ BOOK is the full book name.  The passage runs from chapter CH1,
 verse V1 to chapter CH2, verse V2.  V1 and V2 are nil when whole
 chapters were requested.  Accepts \"Psalm 23\", \"John 3:16\",
 \"John 3:16-18\", \"Gen 1:31-2:3\" and \"Ruth 1-2\"; in single-chapter
-books, \"Jude 5\" means verse 5."
-  (let ((case-fold-search t)
-        (reference (string-trim reference)))
-    (when (string-match
-           (concat "\\`\\(.*[[:alpha:].]\\)\\s-*\\([0-9]+\\)"
-                   "\\(?::\\([0-9]+\\)\\)?"
-                   "\\(?:\\s-*[-–]\\s-*\\([0-9]+\\)\\(?::\\([0-9]+\\)\\)?\\)?\\'")
-           reference)
-      (let* ((num (lambda (n) (and (match-beginning n)
-                                   (string-to-number (match-string n reference)))))
-             (ch1 (funcall num 2))
-             (v1 (funcall num 3))
-             (end (funcall num 4))
-             (v2 (funcall num 5))
-             ;; Last, since it clobbers the match data.
-             (book (bible-lookup--canonical-book (match-string 1 reference))))
-        (when book
-          (cond
-           ;; "Jude 5", "Jude 3-5": the numbers are verses.
-           ((and (null v1) (null v2)
-                 (member book bible-lookup--single-chapter-books))
-            (list book 1 ch1 1 (or end ch1)))
-           ;; "John 3:16-4:2"
-           (v2 (list book ch1 (or v1 1) end v2))
-           ;; "John 3:16-18"
-           ((and v1 end) (list book ch1 v1 ch1 end))
-           ;; "John 3:16"
-           (v1 (list book ch1 v1 ch1 v1))
-           ;; "Psalm 23", "Ruth 1-2"
-           (t (list book ch1 nil (or end ch1) nil))))))))
+books, \"Jude 5\" means verse 5.  A book name alone, such as
+\"Hebrews\", means its first chapter."
+  (let* ((case-fold-search t)
+         (reference (string-trim reference))
+         (whole-book (bible-lookup--canonical-book reference)))
+    (if whole-book
+        (list whole-book 1 nil 1 nil)
+      (when (string-match
+             (concat "\\`\\(.*[[:alpha:].]\\)\\s-*\\([0-9]+\\)"
+                     "\\(?::\\([0-9]+\\)\\)?"
+                     "\\(?:\\s-*[-–]\\s-*\\([0-9]+\\)\\(?::\\([0-9]+\\)\\)?\\)?\\'")
+             reference)
+        (let* ((num (lambda (n) (and (match-beginning n)
+                                     (string-to-number (match-string n reference)))))
+               (ch1 (funcall num 2))
+               (v1 (funcall num 3))
+               (end (funcall num 4))
+               (v2 (funcall num 5))
+               ;; Last, since it clobbers the match data.
+               (book (bible-lookup--canonical-book (match-string 1 reference))))
+          (when book
+            (cond
+             ;; "Jude 5", "Jude 3-5": the numbers are verses.
+             ((and (null v1) (null v2)
+                   (member book bible-lookup--single-chapter-books))
+              (list book 1 ch1 1 (or end ch1)))
+             ;; "John 3:16-4:2"
+             (v2 (list book ch1 (or v1 1) end v2))
+             ;; "John 3:16-18"
+             ((and v1 end) (list book ch1 v1 ch1 end))
+             ;; "John 3:16"
+             (v1 (list book ch1 v1 ch1 v1))
+             ;; "Psalm 23", "Ruth 1-2"
+             (t (list book ch1 nil (or end ch1) nil)))))))))
 
 (defun bible-lookup--format-reference (ref)
   "Return parsed reference REF as a string such as \"John 3:16-18\"."
