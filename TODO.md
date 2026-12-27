@@ -26,6 +26,10 @@ Feature ideas, roughly ordered by value-to-effort. No ELPA/MELPA submission plan
 
 ## Done
 
+- v0.13.0: `W` in the reader and search results copies just the verse
+  reference (`John 3:16`); `w` still copies the text with its reference and
+  now reports "Copied verse".
+
 - v0.12.0: Matthew Henry's Complete Commentary, bundled as `mhc.tsv`
   (generated from CrossWire's public-domain SWORD module by
   `tools/make-mhc-tsv.py`; Henry's quoted KJV text dropped since the reader
