@@ -76,13 +76,14 @@ Keys in `*KJV*`:
 | `g` | look up another reference |
 | `s` | search |
 | `w` | copy verse at point with its reference: `For God so loved… (John 3:16 KJV)` |
+| `W` | copy just the reference: `John 3:16` |
 | `c` | Matthew Henry's commentary on the verse at point (see below) |
 | `M-n` | open a reference in a new reader (`*KJV*<2>`) in another window, for side-by-side reading |
 | `q` | close the window and kill the buffer |
 
 With several readers open, a lookup goes to the one you're in, or else the one used most recently.
 
-In `*KJV search*`, `RET` opens the result at point in the reader, and `c` its commentary.
+In `*KJV search*`, `RET` opens the result at point in the reader, and `c` its commentary. `w` and `W` copy as in the reader.
 
 ## Commentary
 

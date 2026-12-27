@@ -451,6 +451,7 @@ chapter or book; signal an error if it starts past the end."
     (define-key map "g" #'bible-lookup)
     (define-key map "s" #'bible-lookup-search)
     (define-key map "w" #'bible-lookup-copy-verse)
+    (define-key map "W" #'bible-lookup-copy-reference)
     (define-key map "c" #'bible-lookup-commentary)
     (define-key map "q" #'bible-lookup-quit)
     (define-key map (kbd "M-n") #'bible-lookup-new-reader)
@@ -466,6 +467,8 @@ chapter or book; signal an error if it starts past the end."
     ["Previous Chapter" bible-lookup-previous-chapter]
     "---"
     ["Copy Verse" bible-lookup-copy-verse
+     :active (get-text-property (point) 'bible-lookup-reference)]
+    ["Copy Reference" bible-lookup-copy-reference
      :active (get-text-property (point) 'bible-lookup-reference)]
     ["Commentary" bible-lookup-commentary]
     ["Search..." bible-lookup-search]
@@ -649,6 +652,15 @@ at point or the passage shown in the current reader."
     (unless reference
       (user-error "No verse at point"))
     (kill-new (format "%s (%s %s)" text reference bible-lookup-local-version))
+    (message "Copied verse %s" reference)))
+
+(defun bible-lookup-copy-reference ()
+  "Copy the reference of the verse at point, such as \"John 3:16\"."
+  (interactive)
+  (let ((reference (get-text-property (point) 'bible-lookup-reference)))
+    (unless reference
+      (user-error "No verse at point"))
+    (kill-new reference)
     (message "Copied %s" reference)))
 
 ;;;; Local backend: search
@@ -660,6 +672,7 @@ at point or the passage shown in the current reader."
     (define-key map "p" #'previous-line)
     (define-key map "s" #'bible-lookup-search)
     (define-key map "w" #'bible-lookup-copy-verse)
+    (define-key map "W" #'bible-lookup-copy-reference)
     (define-key map "c" #'bible-lookup-commentary)
     (define-key map "q" #'bible-lookup-quit)
     map)
@@ -674,6 +687,8 @@ at point or the passage shown in the current reader."
     ["Previous Result" previous-line]
     "---"
     ["Copy Verse" bible-lookup-copy-verse
+     :active (get-text-property (point) 'bible-lookup-reference)]
+    ["Copy Reference" bible-lookup-copy-reference
      :active (get-text-property (point) 'bible-lookup-reference)]
     ["Commentary" bible-lookup-commentary
      :active (get-text-property (point) 'bible-lookup-reference)]
